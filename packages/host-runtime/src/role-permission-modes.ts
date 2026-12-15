@@ -30,15 +30,23 @@ export function roleFileDigest(text: string): string {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
+/**
+ * Read the local permission modes. A missing file is an empty table.
+ * @param forUpdate - when true, a read failure other than a missing file throws, so a caller
+ *   that writes the table back never replaces entries it could not read.
+ */
 export async function readRolePermissionModes(
   file: string,
   diagnose?: (message: string) => void,
+  forUpdate = false,
 ): Promise<RolePermissionModes> {
   let text: string;
   try {
     text = await readFile(file, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") diagnose?.(`${file}: ${String(error)}`);
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
+    if (forUpdate) throw error;
+    diagnose?.(`${file}: ${String(error)}`);
     return {};
   }
   try {

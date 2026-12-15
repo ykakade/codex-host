@@ -595,8 +595,8 @@ export class RoleStore {
     }
   }
 
-  #readPermissionModes(): Promise<RolePermissionModes> {
-    return readRolePermissionModes(this.#permissionModesFile, this.options.diagnose);
+  #readPermissionModes(forUpdate = false): Promise<RolePermissionModes> {
+    return readRolePermissionModes(this.#permissionModesFile, this.options.diagnose, forUpdate);
   }
 
   async #read(slug: string, permissionModes?: RolePermissionModes): Promise<AgentRole | null> {
@@ -771,10 +771,12 @@ export class RoleStore {
 
   async #write({ slug, instructions, permissionModeId, ...metadata }: AgentRole): Promise<void> {
     const text = `---\n${stringify(metadata, { lineWidth: 0 })}---\n\n${instructions}`;
+    // Call only while holding the directory lock. Read the permission table before the Role file
+    // is written, so a table that cannot be read stops the save without a partial Role.
+    const currentModes = await this.#readPermissionModes(true);
     await atomicWrite(this.#path(slug), text);
-    // Call only while holding the directory lock.
     const permissionModes = updateRolePermissionModes(
-      await this.#readPermissionModes(),
+      currentModes,
       slug,
       permissionModeId ? { permissionModeId, roleFileText: text } : undefined,
     );
@@ -839,11 +841,15 @@ export class RoleStore {
       },
     );
     await this.#locked(async () => {
-      const permissionModes = updateRolePermissionModes(
-        await this.#readPermissionModes(),
-        slug,
-        undefined,
-      );
+      let currentModes: RolePermissionModes;
+      try {
+        currentModes = await this.#readPermissionModes(true);
+      } catch (error) {
+        // Keep a table that cannot be read. The stale entry is bound to the deleted file's digest.
+        this.options.diagnose?.(`${this.#permissionModesFile}: ${String(error)}`);
+        return;
+      }
+      const permissionModes = updateRolePermissionModes(currentModes, slug, undefined);
       if (permissionModes !== undefined)
         await atomicWrite(this.#permissionModesFile, permissionModes);
     });

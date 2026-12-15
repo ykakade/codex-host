@@ -162,6 +162,26 @@ it("keeps a Role Permission Mode local and never reads one from a Role file", as
   expect(await store.get("builder")).not.toHaveProperty("permissionModeId");
 });
 
+it("stops a save when the local permission table cannot be read", async () => {
+  const codexhostHome = await home();
+  const store = new RoleStore({ codexhostHome });
+  await store.list();
+  const builder = (await store.list())[0]!;
+  const before = await readFile(join(store.directory, `${builder.slug}.md`), "utf8");
+  // A directory in place of the table makes every read fail with something other than ENOENT.
+  await mkdir(join(codexhostHome, "role-permission-modes.json"));
+
+  await expect(
+    store.save({
+      ...builder,
+      description: "Changed",
+      permissionModeId: harnessPermissionModeIdSchema.parse("plan"),
+    }),
+  ).rejects.toThrow();
+  expect(await readFile(join(store.directory, `${builder.slug}.md`), "utf8")).toBe(before);
+  expect((await stat(join(codexhostHome, "role-permission-modes.json"))).isDirectory()).toBe(true);
+});
+
 it("watches roles/*.md with debounce, ignores metadata/temp files, and stops on dispose", async () => {
   const codexhostHome = await home();
   const store = new RoleStore({ codexhostHome });
