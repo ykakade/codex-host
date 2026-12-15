@@ -616,7 +616,7 @@ export function apply(ctx: ClientContext): void {
       await activeGroupStore.refreshRooms();
       return activeGroupStore.findMembersByThreadId(sessionId);
     },
-    loadRoles: async () => (await ctx.get("modelDirectories")?.roles.load()) ?? [],
+    loadRoles: async () => (await ctx.get("modelDirectories")?.roles.load(true)) ?? [],
     onHandoffCompleted: (sourceSessionId, result) => {
       activeGroupStore?.handleThreadHandoff(
         sourceSessionId,
